@@ -10,11 +10,6 @@ expected-return models:
     Method 4  Fama-French 5-factor + Momentum (our own model)
 plus two benchmarks: 1/N equal weight and the S&P 500 (total return).
 
-Builds on the class code:
-    - mpt_python_inclass.py   -> yfinance download, annualized mu / Sigma, max_sharpe() with SLSQP
-    - capm.py / capm exercise -> excess returns, beta regression, CAPM expected return
-    - apt_python_inclass.py   -> Fama-French factors, sm.OLS betas, APT expected return
-
 requires: pip install yfinance pandas numpy scipy statsmodels matplotlib requests openpyxl
 
 Run top-to-bottom (python group_project.py) or cell-by-cell (#%%) in Spyder / VS Code.
@@ -241,6 +236,28 @@ ff = ff.loc[common]
 print(f"\nAligned sample: {common[0].date()} to {common[-1].date()}, "
       f"{len(common)} trading days ({dropped} Yahoo days not in French data)")
 
+# Method 4 (our own model) = Fama-French 5-factor + Momentum (FF5+MOM).
+# Factors and the economic intuition for each:
+#   MKT_RF  market excess return: compensation for bearing aggregate market risk (CAPM).
+#   SMB5    small minus big: small firms are riskier and less liquid, so investors
+#           demand a higher return (Fama-French 1993).
+#   HML5    high minus low book-to-market: value firms are often distressed or
+#           inflexible and earn a premium over growth firms (Fama-French 1993).
+#   RMW     robust minus weak operating profitability: at the same price, a firm
+#           with higher expected profits must have a higher discount rate
+#           (dividend-discount identity; Novy-Marx 2013, Fama-French 2015).
+#   CMA     conservative minus aggressive investment: by q-theory, firms invest
+#           heavily when their cost of capital is low, so aggressive investors
+#           earn lower expected returns (Fama-French 2015).
+#   MOM     winners minus losers over months t-12 to t-2: past winners keep
+#           outperforming for 3-12 months, usually explained by investors
+#           under-reacting to news (Jegadeesh-Titman 1993; Carhart 1997).
+# We use well-established factors rather than data-mined ones: Feng, Giglio and
+# Xiu (2020, "Taming the Factor Zoo") show most newer factors are redundant once
+# a few benchmark factors are controlled for.
+# Betas AND factor premia are estimated only inside each rolling 5-year window
+# (no look-ahead); SMB5/HML5 come from the 5-factor file, as Fama-French publish
+# them for this model.
 FACTORS = {
     "CAPM":    ["MKT_RF"],
     "FF3":     ["MKT_RF", "SMB", "HML"],
@@ -332,6 +349,7 @@ weights_rows   = []   # long table: year, method, ticker, weight
 formation_rows = []   # expected vs realized, per year and method
 mu_rows        = []   # stock-level expected returns per model + realized
 beta_rows      = []   # factor loadings per stock-year (for the appendix)
+stock_stat_rows = []  # annualized mean return and std dev per stock-year (Method 1, step 2)
 universe_rows  = []
 
 for year in range(FIRST_YEAR, LAST_YEAR + 1):
@@ -359,8 +377,15 @@ for year in range(FIRST_YEAR, LAST_YEAR + 1):
     # ----- 5c) expected returns, four models (annualized) -----
     mu = {}
 
-    # Method 1: historical mean daily return x 252
+    # Method 1: historical mean daily return x 252, plus each stock's annualized
+    # standard deviation = sqrt of the diagonal of the annualized covariance matrix
+    # (equivalently daily std x sqrt(252))
+    ann_std = pd.Series(np.sqrt(np.diag(Sigma)), index=elig)
     mu["Historical Mean"] = R.mean() * TRADING_DAYS
+    for t in elig:
+        stock_stat_rows.append({"year": year, "ticker": t,
+                                "ann_mean_return": mu["Historical Mean"][t],
+                                "ann_std_dev": ann_std[t]})
 
     # Methods 2-4: E[r_i] = r_f + sum_k beta_ik * lambda_k, lambda_k = mean factor return x 252
     # (the regression intercept / alpha is NOT included)
@@ -440,7 +465,12 @@ formation = pd.DataFrame(formation_rows)
 weights_long = pd.DataFrame(weights_rows)
 mu_long = pd.DataFrame(mu_rows)
 betas_long = pd.concat(beta_rows, ignore_index=True)
+stock_stats = pd.DataFrame(stock_stat_rows)
 universe = pd.DataFrame(universe_rows)
+
+print("\n=== Method 1 inputs: annualized std dev across stocks, by formation year (%) ===")
+print((stock_stats.groupby("year")["ann_std_dev"].describe()[["min", "50%", "max"]]
+       .rename(columns={"50%": "median"}) * 100).round(1).to_string())
 
 #%%
 
@@ -532,8 +562,15 @@ print("\n=== Expected vs realized portfolio returns (%) ===")
 er = formation.pivot(index="year", columns="method", values="expected_return")[METHODS]
 rr = formation.pivot(index="year", columns="method", values="realized_return")[METHODS]
 ev = formation.pivot(index="year", columns="method", values="expected_vol")[METHODS]
+rv = formation.pivot(index="year", columns="method", values="realized_vol")[METHODS]
 npos = formation.pivot(index="year", columns="method", values="n_positive")[METHODS]
 print(pd.concat({"Expected": er * 100, "Realized": rr * 100}, axis=1).round(1).to_string())
+print("\n=== Expected vs realized portfolio volatility (%), each holding year ===")
+print(pd.concat({"Expected": ev * 100, "Realized": rv * 100}, axis=1).round(1).to_string())
+
+# one wide table per year: expected return, expected vol (at formation) vs realized
+exp_vs_real = pd.concat({"Expected return": er, "Expected volatility": ev,
+                         "Realized return": rr, "Realized volatility": rv}, axis=1)
 print("\nNumber of stocks with positive weight:")
 print(npos.to_string())
 
@@ -609,9 +646,11 @@ with pd.ExcelWriter(xlsx) as xw:
     annual_returns.to_excel(xw, sheet_name="Annual returns")
     period_perf.to_excel(xw, sheet_name="By environment")
     formation.to_excel(xw, sheet_name="Formation stats", index=False)
+    exp_vs_real.to_excel(xw, sheet_name="Expected vs realized")
     forecast_summary.to_excel(xw, sheet_name="Forecast quality")
     weights_wide.to_excel(xw, sheet_name="Weights")
     mu_wide.to_excel(xw, sheet_name="Expected stock returns")
+    stock_stats.to_excel(xw, sheet_name="Stock mean & std dev", index=False)
     mu_corr.to_excel(xw, sheet_name="ER correlation")
     mu_disp.to_excel(xw, sheet_name="ER dispersion")
     overlap.to_excel(xw, sheet_name="Weight overlap")
@@ -623,8 +662,10 @@ with pd.ExcelWriter(xlsx) as xw:
 perf.to_csv(os.path.join(OUT_DIR, "performance.csv"))
 annual_returns.to_csv(os.path.join(OUT_DIR, "annual_returns.csv"))
 formation.to_csv(os.path.join(OUT_DIR, "formation_stats.csv"), index=False)
+exp_vs_real.to_csv(os.path.join(OUT_DIR, "expected_vs_realized.csv"))
 weights_wide.to_csv(os.path.join(OUT_DIR, "weights.csv"))
 mu_wide.to_csv(os.path.join(OUT_DIR, "expected_stock_returns.csv"))
+stock_stats.to_csv(os.path.join(OUT_DIR, "stock_mean_std.csv"), index=False)
 values.to_csv(os.path.join(OUT_DIR, "daily_portfolio_values.csv"))
 print("\nSaved tables to", OUT_DIR)
 

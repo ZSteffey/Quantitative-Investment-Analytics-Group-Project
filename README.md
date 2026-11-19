@@ -23,7 +23,7 @@ to re-download it. The script also runs cell-by-cell (`#%%`) in Spyder / VS Code
 
 | Path | Contents |
 | --- | --- |
-| `outputs/results.xlsx` | Every table (performance, annual returns, by-period returns, formation stats, forecast quality, weights, expected stock returns, factor betas, universe by year, daily values) |
+| `outputs/results.xlsx` | Every table (performance, annual returns, by-period returns, formation stats, forecast quality, weights, expected stock returns, stock annualized mean & std dev, factor betas, universe by year, daily values) |
 | `outputs/*.csv` | Main tables as CSV |
 | `outputs/figures/` | fig1 growth of $1M · fig2 annual returns · fig3 expected vs realized · fig4 weights heatmap · fig5 expected stock returns 2025 · fig6 drawdowns |
 | `outputs/run_log.txt` | Console output of the full run |
