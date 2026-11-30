@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """
 Group Assignment: Markowitz Portfolio Optimization and Performance Evaluation
+By: Alexander Steffey, Ryan Harris, Kyle VanderWeit, Sandra Menes, Bella Gentry​
 
 Rolling 5-year mean-variance (max-Sharpe) portfolios, 2016-2025, using four
 expected-return models:
@@ -10,10 +11,10 @@ expected-return models:
     Method 4  Fama-French 5-factor + Momentum (our own model)
 plus two benchmarks: 1/N equal weight and the S&P 500 (total return).
 
-requires: pip install yfinance pandas numpy scipy statsmodels matplotlib requests openpyxl
+requires: pip install -r requirements.txt   (pinned versions, tested on Python 3.14.3)
 
 Run top-to-bottom (python group_project.py) or cell-by-cell (#%%) in Spyder / VS Code.
-Downloaded data is cached in ./data so later runs are reproducible and offline.
+Downloaded data is cached in ./data so that later runs are reproducible and offline.
 """
 
 #%%
@@ -62,10 +63,10 @@ for d in (DATA_DIR, OUT_DIR, FIG_DIR):
 # ---------------------------------------------------------------
 # 1) Stock universe (Part 1)
 # ---------------------------------------------------------------
-# Selection rule (decided with information available at the START of the
-# sample, to limit hindsight / survivorship bias): large U.S. companies that
-# were S&P 500 members in 2010, spread across all 11 GICS sectors, including
-# names that later did badly (INTC, GE, F, FCX, SLB, BA, WBA-style laggards).
+# Selection rule: large U.S. companies that were S&P 500 members by the end of
+# 2010, spread across all 11 GICS sectors. In order to limit survivorship bias as instructed, the list
+# keeps names that went on to lag the S&P 500 (14.8%/yr, 2016-2025), e.g. SLB,
+# DIS, PFE, INTC, VZ, SPG, F, BA and MMM (all below 6%/yr).
 # Listing dates are still handled generally: any pre-IPO returns are MISSING
 # (NaN), not zero, and a stock only enters the universe once it has five full
 # years of returns in the estimation window.
@@ -101,8 +102,8 @@ print("Number of stocks:", len(tickers))
 # 2) Download daily adjusted close prices (cached to CSV)
 # ---------------------------------------------------------------
 # If yfinance fails with an SSL "unable to get local issuer certificate" error,
-# your antivirus/network is intercepting HTTPS. Setting CURL_CA_BUNDLE to a PEM
-# file that includes your Windows root certificates fixes it (see README.md).
+# it should be because your antivirus/network is intercepting HTTPS. Setting CURL_CA_BUNDLE to a PEM
+# file that includes your Windows root certificates fixes this (see README.md).
 
 prices_file = os.path.join(DATA_DIR, "prices_adj_close.csv")
 wanted = tickers + [SP500]
@@ -113,7 +114,7 @@ if os.path.exists(prices_file):
 else:
     prices = pd.DataFrame()
 
-# download only the tickers the cache does not have yet (e.g. after changing the universe)
+# download only the tickers the cache does not have yet
 missing = [t for t in wanted if t not in prices.columns]
 if missing:
     print("Downloading prices for:", missing)
@@ -237,7 +238,7 @@ print(f"\nAligned sample: {common[0].date()} to {common[-1].date()}, "
       f"{len(common)} trading days ({dropped} Yahoo days not in French data)")
 
 # Method 4 (our own model) = Fama-French 5-factor + Momentum (FF5+MOM).
-# Factors and the economic intuition for each:
+# Factors and explenations:
 #   MKT_RF  market excess return: compensation for bearing aggregate market risk (CAPM).
 #   SMB5    small minus big: small firms are riskier and less liquid, so investors
 #           demand a higher return (Fama-French 1993).
@@ -252,9 +253,6 @@ print(f"\nAligned sample: {common[0].date()} to {common[-1].date()}, "
 #   MOM     winners minus losers over months t-12 to t-2: past winners keep
 #           outperforming for 3-12 months, usually explained by investors
 #           under-reacting to news (Jegadeesh-Titman 1993; Carhart 1997).
-# We use well-established factors rather than data-mined ones: Feng, Giglio and
-# Xiu (2020, "Taming the Factor Zoo") show most newer factors are redundant once
-# a few benchmark factors are controlled for.
 # Betas AND factor premia are estimated only inside each rolling 5-year window
 # (no look-ahead); SMB5/HML5 come from the 5-factor file, as Fama-French publish
 # them for this model.
@@ -674,8 +672,7 @@ print("\nSaved tables to", OUT_DIR)
 # ---------------------------------------------------------------
 # 9) Figures
 # ---------------------------------------------------------------
-# Fixed colour per strategy (same in every chart). Optimized portfolios use
-# the first four categorical slots; S&P 500 is a neutral dashed benchmark.
+# Fixed colour per strategy (same in every chart).
 
 COLORS = {
     "Historical Mean": "#2a78d6",   # blue
@@ -700,7 +697,7 @@ fig, ax = plt.subplots(figsize=(10, 5.5))
 for s in STRATS:
     ax.plot(values.index, values[s] / 1e6, color=COLORS[s], lw=2 if s != "S&P 500" else 1.8,
             ls="--" if s == "S&P 500" else "-", label=s)
-# direct labels at the right edge, nudged apart so they don't collide
+# direct labels at the right edge
 ends = (values.iloc[-1] / 1e6).sort_values()
 ypos, min_gap = [], (ends.max() - ends.min()) * 0.09
 for v in ends.values:

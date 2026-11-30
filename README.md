@@ -11,9 +11,12 @@ Written report: [Markowitz Portfolio Optimization and Performance Evaluation](ht
 ## Run
 
 ```
-pip install yfinance pandas numpy scipy statsmodels matplotlib requests openpyxl
+pip install -r requirements.txt
 python group_project.py
 ```
+
+`requirements.txt` pins the exact package versions the results were produced
+with (tested on Python 3.14.3).
 
 The first run downloads data into `data/`; later runs reuse those CSVs, so the
 results are reproducible and the script works offline. Delete a file in `data/`
