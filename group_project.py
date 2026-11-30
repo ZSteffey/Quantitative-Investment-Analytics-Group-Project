@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """
 Group Assignment: Markowitz Portfolio Optimization and Performance Evaluation
-By: Alexander Steffey, Ryan Harris, Kyle VanderWeit, Sandra Menes, Bella Gentry​
+By: Alexander Steffey, Ryan Harris, Kyle VanderWeit, Sandra Menes, Bella Gentry
 
 Rolling 5-year mean-variance (max-Sharpe) portfolios, 2016-2025, using four
 expected-return models:
